@@ -10,6 +10,7 @@ const DEFAULTS = {
     'ge-marker-threshold': 1,
     'ge-marker-mode':      'threshold',
     'gb-calc':             true,
+    'ship-marker':         true,
     'dev-mode':            false
 };
 

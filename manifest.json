@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "FoE Companion",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Personal add-ons that work alongside FoE Hammer and FoE Helper",
     "options_ui": {
         "page": "options.html",
@@ -32,6 +32,7 @@
                 "modules/all-buildings.js",
                 "modules/ge-marker.js",
                 "modules/gb-calc.js",
+                "modules/ship-marker.js",
                 "companion.js"
             ],
             "world": "MAIN",

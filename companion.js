@@ -27,6 +27,9 @@
 		if (settings['ge-marker'] && _isHelper) {
 			window.FHC.GEMarker.patch(settings['ge-marker-threshold'] || 1, settings['ge-marker-mode'] || 'threshold', !!settings['dev-mode']);
 		}
+		if (settings['ship-marker'] && _isHelper) {
+			window.FHC.ShipMarker.patch(!!settings['dev-mode']);
+		}
 	}
 	window.addEventListener('forgehammer#loaded', _init, { once: true });
 	window.addEventListener('foe-helper#loaded',  _init, { once: true });

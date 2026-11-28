@@ -38,6 +38,11 @@ const FEATURES = [
             { value: 'in-progress', label: 'GE in progress (hourly reminder)' }
         ],
         defaultValue: 'threshold'
+    },
+    {
+        id:    'ship-marker',
+        label: 'Ship Alert — Oceanic Terminal & Arctic Harbor (Helper only)',
+        desc:  'Shows an exclamation icon on the building body when the ship has arrived with cargo or is waiting to be sent. Click the icon to dismiss.'
     }
 ];
 
