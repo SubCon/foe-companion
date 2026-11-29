@@ -1,281 +1,179 @@
-// Ship building alert — FoE Helper only.
+// Ship alert for terminals — FoE Helper only.
 //
-// Shows an exclamation icon on the building body for two states that need action:
-//   ProductionFinishedState: ship arrived with cargo — ready to collect
-//   IdleState:               ship in port — needs to be sent
-// No icon while the ship is on a journey (ProducingState or any other state).
+// Marks a terminal when it needs action:
+//   ship away (ProducingState)            → no marker
+//   ship back, cargo waiting              → marker
+//   cargo collected, ship not sent (idle) → marker
 //
-// Covers Oceanic Terminal (O_OceanicFuture_Hub1) and Arctic Harbor (O_ArcticFuture_Hub1).
-// Both are type 'hub_main' in MainParser.CityMapData.
+// Clicking the icon or entering the terminal (click on its building) hides
+// that terminal's marker for 45 s. After that one-shot timer the terminal is
+// re-checked and marked again if it still needs action.
 //
-// Icon click dismisses until the ship next changes state (departed → arrived → etc.)
-// Opening the terminal clears markers temporarily; they reappear within 20 s.
+// Event-driven: re-checks on the game's CityMap / CityProduction XHR + WS
+// traffic. No polling. Markers are drawn by FHC.Markers (marker-coordinator.js).
 //
-// Known limitation: ge-marker.js also uses BuildingMarker.show(), which replaces all markers.
-// If both trigger simultaneously the last one wins. Planned fix: marker coordinator.
+// To add a terminal: add one line to TERMINALS.
 
 window.FHC = window.FHC || {};
 window.FHC.ShipMarker = {
 
+	TERMINALS: [
+		// match: substring of cityentity_id (type 'hub_main'); left/top: icon offset from building centre
+		{ match: 'OceanicFuture', name: 'Oceanic Terminal', left: '3px',   top: '-15px' },
+		{ match: 'ArcticFuture',  name: 'Arctic Harbor',    left: '-98px', top: '20px'  },
+	],
+
+	SNOOZE_MS: 45 * 1000,
+	OWNER:     'ship',
+
+	_debug:     false,
+	_test:      false,   // dev test: treat every terminal as needing action
 	_iconUrl:   '',
-	_dismissed: {},  // entityId → bool — set by icon click; cleared when ship changes state
-	_active:    {},  // entityId → bool — mirrors what BuildingMarker is currently showing
+	_snoozed:   {},      // entityId → setTimeout handle
+	_syncTimer: null,
+	_lastLog:   '',
+
+
+	_log(...args) {
+		if (this._debug) console.log('[ShipMarker]', ...args);
+	},
 
 
 	patch(devMode) {
+		this._debug   = !!devMode;
 		this._iconUrl = (document.documentElement.dataset.fhcExtUrl || '') + 'icons/exclamation-warning-red.svg';
 
-		const style = document.createElement('style');
-		style.textContent = `
-			.fhc-ship-icon-wrap {
-				position: absolute;
-				width: 73px;
-				height: 73px;
-				pointer-events: auto;
-				cursor: pointer;
-				animation: building-marker-bob 1.6s ease-in-out infinite;
-			}
-			.fhc-ship-icon {
-				width: 100%;
-				height: 100%;
-				display: block;
-				filter: drop-shadow(0 4px 6px rgba(0,0,0,0.55));
-			}
-			.fhc-ship-icon-wrap:hover .fhc-ship-icon {
-				filter: drop-shadow(0 4px 6px rgba(0,0,0,0.55)) brightness(1.2);
-			}
-			/* suppress BuildingMarker's own ✕ button while our icons are active */
-			body.fhc-ship-active .building-marker-close {
-				display: none !important;
-			}
-		`;
-		document.head.appendChild(style);
+		const trigger = (src) => () => this._requestSync(src);
+		FoEproxy.addHandler('CityMapService',                    trigger('XHR CityMapService'));
+		FoEproxy.addHandler('CityProductionService',             trigger('XHR CityProductionService'));
+		FoEproxy.addWsHandler('CityMapService', 'updateEntity',  trigger('WS CityMapService.updateEntity'));
+		FoEproxy.addWsHandler('CityProductionService',           trigger('WS CityProductionService'));
 
-		// XHR — fires when user sends ship or collects cargo
-		FoEproxy.addHandler('CityProductionService', () => {
-			setTimeout(() => window.FHC.ShipMarker._update(), 150);
-		});
-		// WS push — fires when ship arrives
-		FoEproxy.addWsHandler('CityMapService', 'updateEntity', () => {
-			setTimeout(() => window.FHC.ShipMarker._update(), 150);
-		});
-		// WS belt-and-suspenders
-		FoEproxy.addWsHandler('CityProductionService', () => {
-			setTimeout(() => window.FHC.ShipMarker._update(), 150);
-		});
-
-		// FoE Helper cleared all markers (e.g. building dialog opened) — reset _active and
-		// schedule a one-shot re-check 45 s later so icons reappear after the dialog closes.
-		// Never set _dismissed here — only an explicit icon click should dismiss.
-		window.addEventListener('foe-helper#building-marker-changed', () => {
-			const SM = window.FHC.ShipMarker;
-			if (typeof BuildingMarker !== 'undefined' && BuildingMarker._markers.length === 0) {
-				document.body.classList.remove('fhc-ship-active');
-				for (const id of Object.keys(SM._active)) SM._active[id] = false;
-				setTimeout(() => window.FHC.ShipMarker._update(), 45 * 1000);
-			}
-		});
-		this._update();
+		this._log('patch() init');
+		this._sync('init');
 		if (devMode) this._addTestButton();
 	},
 
 
-	_findShipBuildings() {
-		return Object.values(MainParser.CityMapData || {}).filter(e =>
-			e.type === 'hub_main' && (
-				String(e.cityentity_id || '').includes('OceanicFuture') ||
-				String(e.cityentity_id || '').includes('ArcticFuture')
-			)
-		);
+	// ── state ──────────────────────────────────────────────────
+
+	// [{ entity, def }] for every terminal found in the city
+	_findTerminals() {
+		const out = [];
+		for (const e of Object.values(MainParser.CityMapData || {})) {
+			if (e.type !== 'hub_main') continue;
+			const cid = String(e.cityentity_id || '');
+			const def = this.TERMINALS.find(t => cid.includes(t.match));
+			if (def) out.push({ entity: e, def });
+		}
+		return out;
 	},
 
 
-	_shouldAlert(entity) {
-		const cls = entity?.state?.__class__;
-		return !cls || cls === 'IdleState' || cls === 'ProductionFinishedState';
+	_needsAction(entity) {
+		return this._test || entity?.state?.__class__ !== 'ProducingState';
 	},
 
 
-	_position(entity) {
-		const id = String(entity.cityentity_id || '');
-		if (id.includes('OceanicFuture')) return { left: '3px',   top: '-15px' };
-		if (id.includes('ArcticFuture'))  return { left: '-98px', top: '20px'  };
-		return { left: '0px', top: '-60px' };
+	_tooltip(entity, def) {
+		return entity?.state?.__class__ === 'ProductionFinishedState'
+			? def.name + ' — cargo arrived! Click to hide for 45 s'
+			: def.name + ' — ship ready to send, click to hide for 45 s';
 	},
 
 
-	_buildingName(entity) {
-		const id = String(entity.cityentity_id || '');
-		if (id.includes('OceanicFuture')) return 'Oceanic Terminal';
-		if (id.includes('ArcticFuture'))  return 'Arctic Harbor';
-		return 'Ship building';
+	// Several game events usually arrive together — collapse them into one check.
+	_requestSync(src) {
+		if (this._syncTimer) return;
+		this._syncTimer = setTimeout(() => {
+			this._syncTimer = null;
+			this._sync(src);
+		}, 150);
 	},
 
 
-	_tooltip(entity) {
-		const cls  = entity?.state?.__class__;
-		const name = this._buildingName(entity);
-		if (!cls || cls === 'IdleState') return name + ' — ship ready to send, click to dismiss';
-		return name + ' — cargo arrived! Click to dismiss';
-	},
+	// The single place that decides what is shown.
+	_sync(src) {
+		const M = window.FHC.Markers;
+		const summary = [];
 
+		for (const { entity, def } of this._findTerminals()) {
+			const id     = entity.id;
+			const needs  = this._needsAction(entity);
+			const marked = M.has(this.OWNER, id);
 
-	// Replace _active with the given entity list.
-	_setActive(entities) {
-		this._active = {};
-		for (const e of entities) this._active[e.id] = true;
-	},
+			if (!needs) {
+				// ship away: no marker, no pending snooze
+				this._clearSnooze(id);
+				if (marked) M.remove(this.OWNER, id);
+				summary.push(def.name + ':away');
+			}
+			else if (this._snoozed[id]) {
+				if (marked) M.remove(this.OWNER, id);
+				summary.push(def.name + ':snoozed');
+			}
+			else {
+				M.set(this.OWNER, id, {
+					iconUrl:         this._iconUrl,
+					left:            def.left,
+					top:             def.top,
+					title:           this._tooltip(entity, def),
+					onIconClick:     eid => this._snooze(eid, 'icon click'),
+					onBuildingClick: eid => this._snooze(eid, 'entered terminal')
+				});
+				summary.push(def.name + ':marked(' + (entity.state?.__class__ || 'no-state') + ')');
+			}
+		}
 
-
-	// Attach an icon to every marker currently in BuildingMarker._markers.
-	// onClickFn(entity) is called when the user clicks the icon.
-	_attachIcons(onClickFn) {
-		const SM = window.FHC.ShipMarker;
-		for (const marker of BuildingMarker._markers) {
-			const entity = (MainParser.CityMapData || {})[marker.entityId];
-			if (!entity) continue;
-			const arrowEl = marker.element;
-			if (!arrowEl || arrowEl.querySelector('.fhc-ship-icon-wrap')) continue;
-
-			const svg = arrowEl.querySelector('svg');
-			if (svg) svg.style.display = 'none';
-
-			const wrap = document.createElement('div');
-			wrap.className  = 'fhc-ship-icon-wrap';
-			wrap.title      = SM._tooltip(entity);
-			const pos       = SM._position(entity);
-			wrap.style.left = pos.left;
-			wrap.style.top  = pos.top;
-
-			const img = document.createElement('img');
-			img.src       = SM._iconUrl;
-			img.className = 'fhc-ship-icon';
-			wrap.appendChild(img);
-
-			wrap.addEventListener('click', ev => {
-				ev.stopPropagation();
-				onClickFn(entity);
-			});
-
-			arrowEl.appendChild(wrap);
+		// log only when the outcome changes (game traffic triggers this often)
+		const line = summary.join(', ') || '(no terminals found)';
+		if (line !== this._lastLog) {
+			this._lastLog = line;
+			this._log('sync [' + src + ']', line);
 		}
 	},
 
 
-	// Called when the user clicks a production icon.
-	// Dismisses that building and directly re-shows any remaining ones — no _update() call.
-	_onIconClick(entity) {
-		const SM = window.FHC.ShipMarker;
-		SM._dismissed[entity.id] = true;
-
-		const remaining = SM._findShipBuildings()
-			.filter(e => SM._shouldAlert(e) && !SM._dismissed[e.id]);
-
-		if (!remaining.length || typeof BuildingMarker === 'undefined') {
-			document.body.classList.remove('fhc-ship-active');
-			if (typeof BuildingMarker !== 'undefined') BuildingMarker.hide();
-			SM._setActive([]);
-			return;
-		}
-
-		SM._setActive(remaining);
-		document.body.classList.add('fhc-ship-active');
-		BuildingMarker.show(remaining.map(e => e.id)).then(ok => {
-			if (!ok) { document.body.classList.remove('fhc-ship-active'); return; }
-			SM._attachIcons(ent => SM._onIconClick(ent));
-		});
+	_snooze(entityId, reason) {
+		this._log('hide entity', entityId, '(' + reason + ') — re-check in 45 s');
+		window.FHC.Markers.remove(this.OWNER, entityId);
+		this._clearSnooze(entityId);
+		this._snoozed[entityId] = setTimeout(() => {
+			delete this._snoozed[entityId];
+			this._log('45 s up for entity', entityId, '→ re-check');
+			this._sync('snooze timer');
+		}, this.SNOOZE_MS);
+		this._lastLog = '';   // make sure the next sync is logged
 	},
 
 
-	_update() {
-		const SM = window.FHC.ShipMarker;
-		const ships = SM._findShipBuildings();
-
-		// reset dismissed for ships that are no longer alerting (ship departed / collected)
-		// so the icon fires again when the ship next needs attention
-		for (const e of ships) {
-			if (!SM._shouldAlert(e)) SM._dismissed[e.id] = false;
-		}
-
-		const toShow    = ships.filter(e => SM._shouldAlert(e) && !SM._dismissed[e.id]);
-		const toShowKey = toShow.map(e => e.id).sort().join(',');
-		const activeKey = Object.keys(SM._active).filter(k => SM._active[k]).sort().join(',');
-		if (toShowKey === activeKey) return;
-
-		SM._setActive(toShow);
-
-		if (!toShow.length) {
-			document.body.classList.remove('fhc-ship-active');
-			if (typeof BuildingMarker !== 'undefined') BuildingMarker.hide();
-			return;
-		}
-
-		if (typeof BuildingMarker === 'undefined') return;
-
-		document.body.classList.add('fhc-ship-active');
-		BuildingMarker.show(toShow.map(e => e.id)).then(ok => {
-			if (!ok) { document.body.classList.remove('fhc-ship-active'); return; }
-			SM._attachIcons(ent => SM._onIconClick(ent));
-		});
+	_clearSnooze(entityId) {
+		if (!this._snoozed[entityId]) return;
+		clearTimeout(this._snoozed[entityId]);
+		delete this._snoozed[entityId];
 	},
 
+
+	// ── dev ────────────────────────────────────────────────────
 
 	_addTestButton() {
-		const SM  = window.FHC.ShipMarker;
 		const btn = document.createElement('div');
-		btn.id = 'fhc-ship-test-btn';
 		btn.textContent = 'SHIP TEST';
 		Object.assign(btn.style, {
-			position:     'fixed',
-			bottom:       '50px',
-			right:        '12px',
-			zIndex:       '99999',
-			background:   '#1a1a2e',
-			color:        '#29b6f6',
-			border:       '1px solid #29b6f6',
-			padding:      '4px 10px',
-			cursor:       'pointer',
-			fontSize:     '11px',
-			borderRadius: '4px',
-			fontFamily:   'sans-serif',
-			userSelect:   'none'
+			position: 'fixed', bottom: '50px', right: '12px', zIndex: '99999',
+			background: '#1a1a2e', color: '#29b6f6', border: '1px solid #29b6f6',
+			padding: '4px 10px', cursor: 'pointer', fontSize: '11px',
+			borderRadius: '4px', fontFamily: 'sans-serif', userSelect: 'none'
 		});
+		btn.title = 'Force markers on all terminals regardless of ship state';
 
-		function btnOff() {
-			document.body.classList.remove('fhc-ship-active');
-			if (typeof BuildingMarker !== 'undefined') BuildingMarker.hide();
-			btn.textContent      = 'SHIP TEST';
-			btn.style.background = '#1a1a2e';
-			btn.style.color      = '#29b6f6';
-			testOn = false;
-		}
-
-		// Show icons for the given entity IDs; clicking one removes it and re-shows the rest.
-		// Completely separate from the production _dismissed/_active state machine.
-		function showTest(ids) {
-			if (!ids.length || typeof BuildingMarker === 'undefined') { btnOff(); return; }
-			document.body.classList.add('fhc-ship-active');
-			BuildingMarker.show(ids).then(ok => {
-				if (!ok) { document.body.classList.remove('fhc-ship-active'); return; }
-				SM._attachIcons(entity => {
-					showTest(ids.filter(id => id !== entity.id));
-				});
-			});
-		}
-
-		let testOn = false;
 		btn.addEventListener('click', () => {
-			testOn = !testOn;
-			if (testOn) {
-				const ships = SM._findShipBuildings();
-				if (!ships.length) { btn.textContent = 'no hub found'; testOn = false; return; }
-				showTest(ships.map(e => e.id));
-				btn.textContent      = 'SHIP TEST ✓';
-				btn.style.background = '#29b6f6';
-				btn.style.color      = '#1a1a2e';
-			} else {
-				btnOff();
-			}
+			this._test = !this._test;
+			btn.textContent      = this._test ? 'SHIP TEST ✓' : 'SHIP TEST';
+			btn.style.background = this._test ? '#29b6f6' : '#1a1a2e';
+			btn.style.color      = this._test ? '#1a1a2e' : '#29b6f6';
+			this._lastLog = '';
+			this._sync('test button');
 		});
 
 		document.body.appendChild(btn);

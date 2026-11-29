@@ -54,6 +54,41 @@ Small improvements to the GB Calculator when viewing someone else's Great Buildi
 
 ---
 
+### 5. Ship alert for Oceanic Terminal and Arctic Harbor *(FoE Helper only for now)*
+
+A warning icon appears above a terminal whenever it needs you:
+
+- **Ship is back:** cargo is waiting to be collected.
+- **Ship is in port:** cargo collected, but the ship hasn't been sent out again yet.
+
+While the ship is away, there's no icon. As soon as you send the ship, the icon disappears, and it comes back by itself when the ship returns.
+
+Clicking the icon or opening the terminal hides it. If the ship still hasn't been sent 45 seconds later, the icon comes back as a reminder.
+
+The companion's map icons (ship and GE) are independent of FoE Helper's own building markers. Using or closing one doesn't affect the other.
+
+---
+
+### 6. GBG sector alerts to the guild chat
+
+Lets you tell your guild about a Guild Battlegrounds sector with one click.
+
+In the **Next Up** list of the Battlegrounds panel, every sector gets a ✉ button. Open the guild message thread you want to post in, then click ✉ next to a sector. The companion types a ready-made message into the thread's text box, so all that's left is pressing send.
+
+The message is built from:
+
+- the **sector name**
+- the **minutes left** until it unlocks (left out if it's already open)
+- **Race** and/or **Important**: two toggle buttons above the list; switch them on to add those words
+- an **action word** (default "Go") that's added only when the sector is already open
+- an optional **prefix** and **postfix** of your own
+
+All of these words can be changed in the companion options, and leaving a field empty removes it. Example: `A3X 5min Race`, or `A3X Race Go` once the sector is open.
+
+If the companion can't reach the text box, the message is copied to your clipboard instead, so you can paste it yourself.
+
+---
+
 ## Installation
 
 1. Download or clone this repository.

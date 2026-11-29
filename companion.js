@@ -23,12 +23,22 @@
 		if (settings['all-buildings']) window.FHC.AllBuildings.patch();
 		if (settings['gb-calc'])       window.FHC.GBCalc.patch();
 
+		if (settings['gbg-notify']) {
+			window.FHC.GBGNotify.patch({
+				prefix:    settings['gbg-notify-prefix']    ?? '',
+				race:      settings['gbg-notify-race']      ?? 'Race',
+				important: settings['gbg-notify-important'] ?? 'Important',
+				postfix:   settings['gbg-notify-postfix']   ?? '',
+				action:    settings['gbg-notify-action']    ?? 'Go'
+			});
+		}
+
 		const _isHelper = typeof FH === 'undefined';
 		if (settings['ge-marker'] && _isHelper) {
 			window.FHC.GEMarker.patch(settings['ge-marker-threshold'] || 1, settings['ge-marker-mode'] || 'threshold', !!settings['dev-mode']);
 		}
 		if (settings['ship-marker'] && _isHelper) {
-			window.FHC.ShipMarker.patch(!!settings['dev-mode']);
+			window.FHC.ShipMarker.patch(!!settings['dev-mode'] || !!settings['ship-marker-debug']);
 		}
 	}
 	window.addEventListener('forgehammer#loaded', _init, { once: true });

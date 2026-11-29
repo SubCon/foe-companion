@@ -11,7 +11,14 @@ const DEFAULTS = {
     'ge-marker-mode':      'threshold',
     'gb-calc':             true,
     'ship-marker':         true,
-    'dev-mode':            false
+    'gbg-notify':           true,
+    'gbg-notify-prefix':    '',
+    'gbg-notify-race':      'Race',
+    'gbg-notify-important': 'Important',
+    'gbg-notify-postfix':   '',
+    'gbg-notify-action':    'Go',
+    'dev-mode':             false,
+    'ship-marker-debug':    false
 };
 
 // expose extension base URL to MAIN world so modules can build asset URLs

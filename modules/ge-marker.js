@@ -7,7 +7,8 @@
 //
 // Visual effects when alert is active:
 //   • amber glow/outline on the GE Results HUD button
-//   • custom icon (exclamation-warning-red.svg) above the GE ship, clickable to dismiss
+//   • custom icon (exclamation-warning-red.svg) above the GE ship, drawn by
+//     FHC.Markers (marker-coordinator.js); click it or the GE ship to dismiss
 
 window.FHC = window.FHC || {};
 window.FHC.GEMarker = {
@@ -18,7 +19,8 @@ window.FHC.GEMarker = {
 	_dismissed:    false,
 	_dismissTimer: null,
 	_iconUrl:      '',
-	_badgeEl:      null,
+	_entityId:     null,
+	OWNER:         'ge',
 
 	patch(threshold, mode, devMode) {
 		this.threshold = (typeof threshold === 'number' && threshold >= 1) ? threshold : 1;
@@ -32,45 +34,6 @@ window.FHC.GEMarker = {
 				outline-offset: -2px;
 				background: radial-gradient(ellipse at center, rgba(232,160,32,0.28) 0%, transparent 72%) !important;
 			}
-			/* custom GE marker icon — 20% larger than base 48px */
-			.fhc-ge-icon-wrap {
-				position: absolute;
-				width: 73px;
-				height: 73px;
-				left: -37px;
-				top: -220px;
-				pointer-events: auto;
-				cursor: pointer;
-				animation: building-marker-bob 1.6s ease-in-out infinite;
-			}
-			.fhc-ge-icon {
-				width: 100%;
-				height: 100%;
-				display: block;
-				filter: drop-shadow(0 4px 6px rgba(0,0,0,0.55));
-			}
-			.fhc-ge-icon-wrap:hover .fhc-ge-icon { filter: drop-shadow(0 4px 6px rgba(0,0,0,0.55)) brightness(1.2); }
-			.fhc-ge-badge {
-				position: absolute;
-				bottom: -8px;  /* vertical placement — increase to move up */
-				left: -16px;    /* horizontal placement — increase to move right */
-				min-width: 36px;  /* size */
-				height: 36px;     /* size */
-				/*background: #c0392b;*/
-				background: #2da7cb;
-				color: #fff;
-				font-size: 22px;
-				font-weight: bold;
-				font-family: sans-serif;
-				border-radius: 18px;
-				display: flex;
-				align-items: center;
-				justify-content: center;
-				padding: 0 6px;
-				pointer-events: none;
-				border: 3px solid rgba(255,255,255,0.9);
-				box-shadow: 0 2px 6px rgba(0,0,0,0.5);
-			}
 		`;
 		document.head.appendChild(style);
 
@@ -79,16 +42,6 @@ window.FHC.GEMarker = {
 			orig();
 			window.FHC.GEMarker._update();
 		};
-
-		// detect when the user closes all markers via BuildingMarker's ✕ button
-		window.addEventListener('foe-helper#building-marker-changed', () => {
-			const BM = window.FHC.GEMarker;
-			if (BM._alertActive && typeof BuildingMarker !== 'undefined' && BuildingMarker._markers.length === 0) {
-				BM._alertActive = false;
-				BM._dismissed   = true;
-				if (BM._mode === 'in-progress') BM._startDismissTimer();
-			}
-		});
 
 		this._update();
 		if (devMode) this._addTestButton();
@@ -115,50 +68,32 @@ window.FHC.GEMarker = {
 		if (btn) btn.classList.toggle('fhc-ge-alert', shouldAlert);
 
 		if (shouldAlert && !BM._alertActive && !BM._dismissed) {
-			BM._alertActive = true;
 			const entity = BM._findGEEntity();
-			if (entity && typeof BuildingMarker !== 'undefined') {
-				BuildingMarker.show(entity.id).then(success => {
-					if (!success || !BuildingMarker._markers.length) return;
-					const arrowEl = BuildingMarker._markers[0].element;
-					const svg = arrowEl.querySelector('svg');
-					if (svg) svg.style.display = 'none';
-
-					const wrap = document.createElement('div');
-					wrap.className = 'fhc-ge-icon-wrap';
-					wrap.title     = 'Guild Expedition — click to dismiss' +
-					                 (BM._mode === 'in-progress' ? ' (re-appears in 1 hour)' : '');
-					wrap.addEventListener('click', e => {
-						e.stopPropagation();
-						BM._dismissed   = true;
-						BM._alertActive = false;
-						if (typeof BuildingMarker !== 'undefined') BuildingMarker.hide();
-						if (BM._mode === 'in-progress') BM._startDismissTimer();
-					});
-
-					const img = document.createElement('img');
-					img.src       = BM._iconUrl;
-					img.className = 'fhc-ge-icon';
-
-					const badge = document.createElement('span');
-					badge.className   = 'fhc-ge-badge';
-					badge.textContent = GExAttempts.count;
-					BM._badgeEl = badge;
-
-					wrap.appendChild(img);
-					wrap.appendChild(badge);
-					arrowEl.appendChild(wrap);
+			if (entity) {
+				BM._alertActive = true;
+				BM._entityId    = entity.id;
+				const dismiss = () => BM._dismiss();
+				window.FHC.Markers.set(BM.OWNER, entity.id, {
+					iconUrl:         BM._iconUrl,
+					left:            '-37px',
+					top:             '-220px',
+					title:           'Guild Expedition — click to dismiss' +
+					                 (BM._mode === 'in-progress' ? ' (re-appears in 1 hour)' : ''),
+					badge:           GExAttempts.count,
+					onIconClick:     dismiss,
+					onBuildingClick: dismiss
 				});
 			}
 		} else if (!shouldAlert && BM._alertActive) {
 			BM._alertActive = false;
-			BM._badgeEl     = null;
 			BM._clearDismissTimer();
-			if (typeof BuildingMarker !== 'undefined') BuildingMarker.hide();
+			BM._removeMarker();
 		}
 
 		// keep badge count current on every refresh (count can change while marker is visible)
-		if (BM._badgeEl) BM._badgeEl.textContent = GExAttempts.count;
+		if (BM._alertActive && BM._entityId !== null) {
+			window.FHC.Markers.update(BM.OWNER, BM._entityId, { badge: GExAttempts.count });
+		}
 
 		// reset dismissed state whenever the alert condition is not met,
 		// so the icon fires again on the next GE session / next time threshold is crossed
@@ -166,6 +101,18 @@ window.FHC.GEMarker = {
 			BM._dismissed = false;
 			BM._clearDismissTimer();
 		}
+	},
+
+	_dismiss() {
+		this._dismissed   = true;
+		this._alertActive = false;
+		this._removeMarker();
+		if (this._mode === 'in-progress') this._startDismissTimer();
+	},
+
+	_removeMarker() {
+		if (this._entityId !== null) window.FHC.Markers.remove(this.OWNER, this._entityId);
+		this._entityId = null;
 	},
 
 	_startDismissTimer() {

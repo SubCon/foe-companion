@@ -42,7 +42,47 @@ const FEATURES = [
     {
         id:    'ship-marker',
         label: 'Ship Alert — Oceanic Terminal & Arctic Harbor (Helper only)',
-        desc:  'Shows an exclamation icon on the building body when the ship has arrived with cargo or is waiting to be sent. Click the icon to dismiss.'
+        desc:  'Shows an exclamation icon on the building body when the ship has arrived with cargo or is waiting to be sent. Clicking the icon or opening the terminal hides it; it comes back after 45 s if the ship still needs sending.'
+    },
+    {
+        id:    'gbg-notify',
+        label: 'GBG Sector Notify (guild thread)',
+        desc:  'Adds a ✉ button to each row in the GBG Next Up list. Click to post a sector alert into the focused guild message thread. Toggle Race / Important pills above the list to include those labels.'
+    },
+    {
+        id:           'gbg-notify-prefix',
+        label:        'Notify prefix',
+        desc:         'Text prepended before the sector name. Leave empty for none.',
+        type:         'text',
+        defaultValue: ''
+    },
+    {
+        id:           'gbg-notify-race',
+        label:        'Race label',
+        desc:         'Text for the Race toggle pill. Leave empty to hide the pill.',
+        type:         'text',
+        defaultValue: 'Race'
+    },
+    {
+        id:           'gbg-notify-important',
+        label:        'Important label',
+        desc:         'Text for the Important toggle pill. Leave empty to hide the pill.',
+        type:         'text',
+        defaultValue: 'Important'
+    },
+    {
+        id:           'gbg-notify-postfix',
+        label:        'Notify postfix',
+        desc:         'Text always appended after everything else.',
+        type:         'text',
+        defaultValue: ''
+    },
+    {
+        id:           'gbg-notify-action',
+        label:        'Action (unlocked only)',
+        desc:         'Text appended ONLY when the sector is already unlocked (< 1 min). E.g. "Go" → "A3X Race Go". Leave empty to omit.',
+        type:         'text',
+        defaultValue: 'Go'
     }
 ];
 
@@ -89,6 +129,15 @@ function buildUI(settings) {
                 chrome.storage.local.set({ [feature.id]: select.value }, showSaved);
             });
             row.appendChild(select);
+        } else if (feature.type === 'text') {
+            const input = document.createElement('input');
+            input.type  = 'text';
+            input.value = settings[feature.id] !== undefined ? settings[feature.id] : (feature.defaultValue || '');
+            input.style.cssText = 'width:150px;padding:3px 6px;background:#0f3460;color:#e0e0e0;border:1px solid #0f3460;border-radius:4px;font-size:13px;';
+            input.addEventListener('change', () => {
+                chrome.storage.local.set({ [feature.id]: input.value }, showSaved);
+            });
+            row.appendChild(input);
         } else if (feature.type === 'number') {
             const input = document.createElement('input');
             input.type  = 'number';
@@ -134,6 +183,11 @@ const DEV_FEATURES = [
         id:    'dev-mode',
         label: 'Show test controls in game',
         desc:  'Adds test buttons to the game page for any module that has them.'
+    },
+    {
+        id:    'ship-marker-debug',
+        label: 'Ship Marker debug logging',
+        desc:  'Prints [ShipMarker] lines to the browser console on every state change. Survives page reload.'
     }
 ];
 

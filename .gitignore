@@ -1,0 +1,10 @@
+# Private working notes (Claude memory / dev handoff) - not for GitHub
+CLAUDE.md
+CLAUDE.local.md
+NOTES.md
+
+# Claude Code local settings
+.claude/
+
+# IDE
+.idea/
