@@ -1,48 +1,37 @@
+// GBG Sector Notify — Hammer and Helper.
+//
+// Adds Race / Important toggle pills above the GBG "Next Up" list and a ✉
+// button per row. ✉ builds an alert text for that sector and types it into
+// the open guild message thread.
+//
+// The thread's textarea is drawn on the game canvas. The game creates a hidden
+// <input> for it only after a click inside the textarea, so sending is:
+//   one synthetic click into the textarea → wait → set the input's value.
+// The click position is cached as an offset from the window centre (the dialog
+// is centred). Without a cache, the measured position is used. If the input
+// doesn't appear, the text goes to the clipboard instead.
+
 window.FHC = window.FHC || {};
 window.FHC.GBGNotify = {
+
+	// Textarea click target as offset from the window centre (px). Measured at
+	// 2345×1312, 1867×1312, 2011×1032: textarea left = centre − 410,
+	// top = centre + 224, size ≈ 635×65. Target: vertical middle, a bit left of
+	// horizontal middle (the send button sits on the right).
+	TEXTAREA_DX: -130,
+	TEXTAREA_DY: 256,
+	CACHE_KEY:   'fhc-gbg-click',
+	INPUT_SEL:   '#openfl-content input[type=text]',
 
 	_raceOn:      false,
 	_importantOn: false,
 	_s:           null,
-	_savedInpX:   0,
-	_savedInpY:   0,
 
-	// Guild-thread textarea click target, as offset from the WINDOW CENTRE (px).
-	// The dialog is centred: measured at 2345×1312, 1867×1312, 2011×1032 →
-	// textarea left = centre − 410, top = centre + 224, size ≈ 635×65.
-	// Target: vertical middle, a bit left of horizontal middle (send button sits on the right).
-	TEXTAREA_DX: -130,
-	TEXTAREA_DY: 256,
-
-	// Click position (page coords) derived from the game's hidden input.
-	// inp.style.top is the textarea's BOTTOM edge → −37 lands in its middle.
-	_clickPosFromInp(inp) {
-		const c    = document.getElementById('openfl-content');
-		const rect = c ? c.getBoundingClientRect() : { left: 0, top: 0 };
-		const left = parseFloat(inp.style.left)  || 0;
-		const top  = parseFloat(inp.style.top)   || 0;
-		const w    = parseFloat(inp.style.width) || 0;
-		return { x: left + w / 2 + rect.left, y: top - 37 + rect.top };
-	},
-
-	// Remember a good click position; cached as offset from the window centre
-	// so it stays valid after the window is resized.
-	_saveClickPos(x, y) {
-		this._savedInpX = x;
-		this._savedInpY = y;
-		try {
-			localStorage.setItem('fhc-gbg-click', JSON.stringify({
-				dx: x - window.innerWidth  / 2,
-				dy: y - window.innerHeight / 2
-			}));
-		} catch (_) {}
-	},
 
 	patch(s) {
 		this._s = s;
 
-		const isHammer = typeof FH !== 'undefined';
-		const GF = isHammer
+		const GF = (typeof FH !== 'undefined')
 			? (typeof GuildFights  !== 'undefined' ? GuildFights  : null)
 			: (typeof Guild_fights !== 'undefined' ? Guild_fights : null);
 		if (!GF || typeof GF.BuildNextUpTab !== 'function') return;
@@ -76,91 +65,62 @@ window.FHC.GBGNotify = {
 		`;
 		document.head.appendChild(style);
 
-		const self = this;
 		const orig = GF.BuildNextUpTab.bind(GF);
-		GF.BuildNextUpTab = function() {
-			return self._inject(orig());
-		};
+		GF.BuildNextUpTab = () => this._inject(orig());
 
-		// Fires BEFORE blur can reset the game input: capture the textarea position
-		// from the hidden input while it still exists.
-		document.addEventListener('mousedown', (e) => {
-			if (!e.target.closest('.fhc-gbg-notify-btn')) return;
-			const inp = document.querySelector('#openfl-content input[type=text]');
-			if (!inp) {
-				self._savedInpX = 0;
-				self._savedInpY = 0;
-				console.log('[GBGNotify] mousedown — inp not in DOM yet → will probe');
-				return;
-			}
-			const p = self._clickPosFromInp(inp);
-			self._saveClickPos(p.x, p.y);
-			console.log('[GBGNotify] mousedown CAPTURE', {
-				inpCSS:   { l: inp.style.left, t: inp.style.top, w: inp.style.width },
-				clickX:   p.x,
-				clickY:   p.y,
-				inpValue: JSON.stringify(inp.value),
-				activeEl: document.activeElement?.tagName
-			});
-		}, true);
-
-		// Capture phase: intercepts before the native tr-click handler (bubble) fires.
+		// Capture phase: runs before the row's own click handler.
 		document.addEventListener('click', (e) => {
 			const btn  = e.target.closest('.fhc-gbg-notify-btn');
 			const pill = e.target.closest('.fhc-gbg-pill');
 			if (!btn && !pill) return;
 			e.stopPropagation();
-			if (btn)  self._onNotify(btn, GF);
-			if (pill) self._onPill(pill);
+			if (btn)  this._onNotify(btn, GF);
+			if (pill) this._onPill(pill);
 		}, true);
 	},
 
+
+	// ── Next Up list ───────────────────────────────────────────
+
+	_esc(str) {
+		return String(str).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+	},
+
+
 	_inject(html) {
 		const { race, important } = this._s;
+		const pill = (label, type, on) => label
+			? `<span class="fhc-gbg-pill${on ? ' active' : ''}" data-type="${type}">${this._esc(label)}</span>`
+			: '';
 
-		const toolbar =
-			'<div class="fhc-gbg-toolbar">' +
-			(race      ? `<span class="fhc-gbg-pill${this._raceOn      ? ' active' : ''}" data-type="race">${race}</span>`           : '') +
-			(important ? `<span class="fhc-gbg-pill${this._importantOn ? ' active' : ''}" data-type="important">${important}</span>` : '') +
+		const toolbar = '<div class="fhc-gbg-toolbar">' +
+			pill(race,      'race',      this._raceOn) +
+			pill(important, 'important', this._importantOn) +
 			'</div>';
 
-		let result = html.join('')
+		const result = html.join('')
 			.replace('<div id="nextup">', '<div id="nextup">' + toolbar)
 			.replace('</tr></thead>',    '<th></th></tr></thead>');
 
+		// append a ✉ cell to every row that carries an id="alert-<provinceId>"
+		const MARKER = 'id="alert-';
 		let out = '';
 		let pos = 0;
-		const MARKER = 'id="alert-';
-
-		while (pos < result.length) {
-			const aIdx = result.indexOf(MARKER, pos);
-			if (aIdx === -1) { out += result.slice(pos); break; }
-
-			const idEnd  = result.indexOf('"', aIdx + MARKER.length);
-			const provId = result.slice(aIdx + MARKER.length, idEnd);
-
-			const trIdx = result.indexOf('</tr>', aIdx);
+		while (true) {
+			const aIdx  = result.indexOf(MARKER, pos);
+			const trIdx = aIdx === -1 ? -1 : result.indexOf('</tr>', aIdx);
 			if (trIdx === -1) { out += result.slice(pos); break; }
 
-			const notifyTd = `<td class="text-right"><button class="btn btn-slim fhc-gbg-notify-btn" data-id="${provId}" title="Post to guild thread"></button></td>`;
-			out += result.slice(pos, trIdx) + notifyTd + '</tr>';
-			pos  = trIdx + '</tr>'.length;
+			const idStart = aIdx + MARKER.length;
+			const provId  = result.slice(idStart, result.indexOf('"', idStart));
+			out += result.slice(pos, trIdx) +
+				`<td class="text-right"><button class="btn btn-slim fhc-gbg-notify-btn" data-id="${this._esc(provId)}" title="Post to guild thread"></button></td></tr>`;
+			pos = trIdx + '</tr>'.length;
 		}
 
 		return [out];
 	},
 
-	_onNotify(btn, GF) {
-		const id       = parseInt(btn.dataset.id, 10);
-		const province = GF.MapData?.map?.provinces?.find(p => (p.id || 0) === id);
-		if (!province) return;
-
-		const remainingMs = province.lockedUntil
-			? (province.lockedUntil * 1000 - Date.now())
-			: 0;
-
-		this._send(this._buildText(province.title || '', remainingMs), btn);
-	},
 
 	_onPill(pill) {
 		const type = pill.dataset.type;
@@ -168,6 +128,17 @@ window.FHC.GBGNotify = {
 		if (type === 'important') this._importantOn = !this._importantOn;
 		pill.classList.toggle('active');
 	},
+
+
+	_onNotify(btn, GF) {
+		const id       = parseInt(btn.dataset.id, 10);
+		const province = GF.MapData?.map?.provinces?.find(p => (p.id || 0) === id);
+		if (!province) return;
+
+		const remainingMs = province.lockedUntil ? province.lockedUntil * 1000 - Date.now() : 0;
+		this._send(this._buildText(province.title || '', remainingMs), btn);
+	},
+
 
 	_buildText(title, remainingMs) {
 		const { prefix, race, important, postfix, action } = this._s;
@@ -185,114 +156,68 @@ window.FHC.GBGNotify = {
 		return parts.join(' ');
 	},
 
-	// Probe a list of canvas coordinates one-by-one until the game creates the hidden inp element
-	// (which only happens when a click lands inside the guild thread textarea).
-	// Once found: read the real position from inp.style, cache it, and inject.
-	_probe(probes, text, btn) {
-		if (!probes.length) {
-			this._fallback(text, btn, 'could not activate guild thread — open it and click inside the text area once');
+
+	// ── sending ────────────────────────────────────────────────
+
+	_send(text, btn) {
+		if (typeof mouseActions === 'undefined') {
+			this._fallback(text, btn, 'Copied to clipboard');
 			return;
 		}
-		const [cx, cy] = probes[0];
-		const rest     = probes.slice(1);
-		const self     = this;
 
-		console.log('[GBGNotify] probe: clicking at', Math.round(cx), Math.round(cy), '(', rest.length, 'left)');
-		mouseActions.randomClick([Math.round(cx), Math.round(cy), 'TopLeft']);
+		const { dx, dy } = this._loadOffset();
+		mouseActions.randomClick([
+			Math.round(window.innerWidth  / 2 + dx),
+			Math.round(window.innerHeight / 2 + dy),
+			'TopLeft'
+		]);
 
 		setTimeout(() => {
-			const inp = document.querySelector('#openfl-content input[type=text]');
-			if (!inp) { self._probe(rest, text, btn); return; }
-
-			// Hit! Derive the real click position from the game's input and cache it.
-			const p = self._clickPosFromInp(inp);
-			self._saveClickPos(p.x, p.y);
-			console.log('[GBGNotify] probe: found inp at click', Math.round(cx), Math.round(cy), '| real pos:', p.x, p.y, '→ injecting');
-
-			// Textarea is already active (the probe click was Phase1), go straight to Phase2.
+			const inp = document.querySelector(this.INPUT_SEL);
+			if (!inp) {
+				this._fallback(text, btn, 'Copied — open the guild thread and click inside its text box once');
+				return;
+			}
+			this._saveOffset(inp);
 			inp.value = text;
 			inp.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
-			console.log('[GBGNotify] probe: inp.value after event:', JSON.stringify(inp.value));
 
 			btn.style.opacity = '0.4';
 			setTimeout(() => btn.style.opacity = '', 700);
 		}, 150);
 	},
 
-	// Runs Phase1 (activate) → Phase2 (set+render) → Phase3 (confirm) on a known inp element.
-	_doInject(inp, cx, cy, text, btn) {
-		console.log('[GBGNotify] Phase1 — activate at', cx, cy, '| inp.value:', JSON.stringify(inp.value));
-		mouseActions.randomClick([cx, cy, 'TopLeft']);
-		console.log('[GBGNotify] Phase1 done — inp.value:', JSON.stringify(inp.value));
 
-		setTimeout(() => {
-			console.log('[GBGNotify] Phase2 (100ms) — before set, inp.value:', JSON.stringify(inp.value));
-			inp.value = text;
-			inp.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
-			// Game's input handler processes inp.value and clears it — if "" here, game rendered it.
-			console.log('[GBGNotify] Phase2 done — inp.value after event:', JSON.stringify(inp.value),
-			            '(empty = game read + rendered it ✓)');
-
-			setTimeout(() => {
-				console.log('[GBGNotify] Phase3 — click, inp.value:', JSON.stringify(inp.value));
-				mouseActions.randomClick([cx, cy, 'TopLeft']);
-				console.log('[GBGNotify] Phase3 done — inp.value:', JSON.stringify(inp.value));
-				setTimeout(() => console.log('[GBGNotify] +50ms — inp.value:', JSON.stringify(inp.value)), 50);
-			}, 20);
-		}, 100);
-
-		btn.style.opacity = '0.4';
-		setTimeout(() => btn.style.opacity = '', 700);
-	},
-
-	_send(text, btn) {
-		const inp    = document.querySelector('#openfl-content input[type=text]');
-		const savedX = this._savedInpX;
-		const savedY = this._savedInpY;
-
-		console.log('[GBGNotify] ── SEND ──', {
-			text, savedX, savedY,
-			hasInp:   !!inp,
-			inpPos:   inp ? { l: inp.style.left, t: inp.style.top } : null,
-			inpValue: inp ? JSON.stringify(inp.value) : 'N/A',
-			hasMouse: typeof mouseActions !== 'undefined'
-		});
-
-		if (typeof mouseActions === 'undefined') {
-			this._fallback(text, btn, 'mouseActions not available');
-			return;
-		}
-
-		// Happy path: inp exists and we have a captured click position.
-		if (inp && (savedX > 0 || savedY > 0)) {
-			this._doInject(inp, savedX, savedY, text, btn);
-			return;
-		}
-
-		// inp not in DOM yet — one click into the textarea so the game creates it.
-		// Cached position from an earlier success if there is one (offset from window
-		// centre), otherwise the measured textarea target. A miss → clipboard fallback.
-		let dx = this.TEXTAREA_DX;
-		let dy = this.TEXTAREA_DY;
-		let src = 'measured target';
+	_loadOffset() {
 		try {
-			const c = JSON.parse(localStorage.getItem('fhc-gbg-click') || 'null');
-			if (c && typeof c.dx === 'number') {   // old {x,y,h} format is ignored
-				dx = c.dx; dy = c.dy; src = 'cached pos';
-			}
+			const c = JSON.parse(localStorage.getItem(this.CACHE_KEY) || 'null');
+			if (c && typeof c.dx === 'number' && typeof c.dy === 'number') return c;
 		} catch (_) {}
-
-		const x = window.innerWidth  / 2 + dx;
-		const y = window.innerHeight / 2 + dy;
-		console.log('[GBGNotify] send: activating textarea via', src, Math.round(x), Math.round(y));
-		this._probe([[x, y]], text, btn);
+		return { dx: this.TEXTAREA_DX, dy: this.TEXTAREA_DY };
 	},
 
-	_fallback(text, btn, reason) {
-		console.log('[GBGNotify] FALLBACK clipboard —', reason);
+
+	// Read the textarea's real position from the game's hidden input and cache it
+	// as offset from the window centre. inp.style.top is the textarea's BOTTOM
+	// edge, so −37 lands in its middle.
+	_saveOffset(inp) {
+		const c    = document.getElementById('openfl-content');
+		const rect = c ? c.getBoundingClientRect() : { left: 0, top: 0 };
+		const x = rect.left + (parseFloat(inp.style.left) || 0) + (parseFloat(inp.style.width) || 0) / 2;
+		const y = rect.top  + (parseFloat(inp.style.top)  || 0) - 37;
+		try {
+			localStorage.setItem(this.CACHE_KEY, JSON.stringify({
+				dx: x - window.innerWidth  / 2,
+				dy: y - window.innerHeight / 2
+			}));
+		} catch (_) {}
+	},
+
+
+	_fallback(text, btn, title) {
 		navigator.clipboard.writeText(text).catch(() => {});
 		const origTitle = btn.title;
-		btn.title = reason.includes('click inside') ? 'Copied — click inside guild thread first' : 'Copied to clipboard';
+		btn.title = title;
 		setTimeout(() => btn.title = origTitle, 3000);
 	}
 };
