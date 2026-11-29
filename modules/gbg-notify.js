@@ -147,13 +147,22 @@ window.FHC.GBGNotify = {
 		const parts = [];
 		if (prefix)                         parts.push(prefix);
 		parts.push(title);
-		if (mins > 0)                       parts.push(mins + 'min');
+		if (mins > 0)                       parts.push(this._formatMins(mins));
 		if (this._raceOn      && race)      parts.push(race);
 		if (this._importantOn && important) parts.push(important);
 		if (postfix)                        parts.push(postfix);
 		if (mins === 0 && action)           parts.push(action);
 
 		return parts.join(' ');
+	},
+
+
+	// 45 → "45min", 60 → "1h", 109 → "1h 49min"
+	_formatMins(mins) {
+		const h = Math.floor(mins / 60);
+		const m = mins % 60;
+		if (!h) return m + 'min';
+		return m ? `${h}h ${m}min` : `${h}h`;
 	},
 
 
