@@ -12,7 +12,7 @@ const FEATURES = [
     {
         id:    'gb-calc',
         label: 'GB Calculator tweaks',
-        desc:  'Widens the narrow dash cells in the +/- column for easier hovering, and adds a clickable "place locked at" amount below the profit value.'
+        desc:  'Widens the narrow dash cells in the +/- column for easier hovering, and adds a clickable "place locked at" amount below the profit value (fills only the FP you still need to add).'
     },
     {
         id:    'ge-marker',
@@ -31,11 +31,11 @@ const FEATURES = [
     {
         id:           'ge-marker-mode',
         label:        'GE alert condition',
-        desc:         '"Attempts ≥ threshold" fires when you have enough tries. "GE in progress" fires whenever GE is running and not yet complete — re-shows every hour after dismissal.',
+        desc:         '"Attempts ≥ threshold" fires when you have enough tries. "GE in progress" fires whenever GE is running and not yet complete. A dismissed icon returns when you gain an attempt (or after 1 hour if attempts are full), and is re-checked whenever you leave the GE map.',
         type:         'select',
         options:      [
             { value: 'threshold',   label: 'Attempts ≥ threshold' },
-            { value: 'in-progress', label: 'GE in progress (hourly reminder)' }
+            { value: 'in-progress', label: 'GE in progress' }
         ],
         defaultValue: 'threshold'
     },

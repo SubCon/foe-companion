@@ -2,8 +2,12 @@
 //
 // Two modes (set in companion options):
 //   threshold   — alert when active GE has attempts >= threshold
-//   in-progress — alert whenever GE is active and not yet complete;
-//                 re-shows every hour after the icon is dismissed
+//   in-progress — alert whenever GE is active and not yet complete
+//
+// Hiding / returning (both modes):
+//   • icon or GE-ship click → hidden until +1 attempt is gained;
+//     if attempts are already full (8), hidden for 1 hour instead
+//   • inside the GE map → hidden; on return to the city → re-checked at once
 //
 // Visual effects when alert is active:
 //   • amber glow/outline on the GE Results HUD button
@@ -20,6 +24,9 @@ window.FHC.GEMarker = {
 	_dismissTimer: null,
 	_iconUrl:      '',
 	_entityId:     null,
+	_dismissCount: 0,     // attempt count at the moment of dismissal
+	_inside:       false, // true while the GE map is open
+	MAX_ATTEMPTS:  8,
 	OWNER:         'ge',
 
 	patch(threshold, mode, devMode) {
@@ -43,6 +50,9 @@ window.FHC.GEMarker = {
 			window.FHC.GEMarker._update();
 		};
 
+		// Helper fires ActiveMapUpdated on every map switch ('gex' = GE map)
+		FoEproxy.addFoeHelperHandler('ActiveMapUpdated', () => this._onMapChange());
+
 		this._update();
 		if (devMode) this._addTestButton();
 	},
@@ -60,14 +70,36 @@ window.FHC.GEMarker = {
 			: running && count >= this.threshold;
 	},
 
+	_onMapChange() {
+		const inside = (typeof ActiveMap !== 'undefined' && ActiveMap === 'gex');
+		if (inside === this._inside) return;
+		this._inside = inside;
+		if (inside) {
+			// entering GE resets any manual dismissal; exit re-checks from scratch
+			this._dismissed = false;
+			this._clearDismissTimer();
+			this._hideMarker();
+		}
+		this._update();
+	},
+
 	_update() {
 		const BM = window.FHC.GEMarker;
 		const shouldAlert = BM._shouldAlert();
 
+		// track the lowest count while dismissed, so "+1" is measured from there
+		if (BM._dismissed && GExAttempts.count < BM._dismissCount) BM._dismissCount = GExAttempts.count;
+
+		// dismissed, but a new attempt was gained since → show again
+		if (BM._dismissed && GExAttempts.count > BM._dismissCount) {
+			BM._dismissed = false;
+			BM._clearDismissTimer();
+		}
+
 		const btn = document.getElementById('gexStat-Btn');
 		if (btn) btn.classList.toggle('fhc-ge-alert', shouldAlert);
 
-		if (shouldAlert && !BM._alertActive && !BM._dismissed) {
+		if (shouldAlert && !BM._alertActive && !BM._dismissed && !BM._inside) {
 			const entity = BM._findGEEntity();
 			if (entity) {
 				BM._alertActive = true;
@@ -77,17 +109,14 @@ window.FHC.GEMarker = {
 					iconUrl:         BM._iconUrl,
 					left:            '-37px',
 					top:             '-220px',
-					title:           'Guild Expedition — click to dismiss' +
-					                 (BM._mode === 'in-progress' ? ' (re-appears in 1 hour)' : ''),
+					title:           'Guild Expedition — click to hide until the next attempt',
 					badge:           GExAttempts.count,
 					onIconClick:     dismiss,
 					onBuildingClick: dismiss
 				});
 			}
 		} else if (!shouldAlert && BM._alertActive) {
-			BM._alertActive = false;
-			BM._clearDismissTimer();
-			BM._removeMarker();
+			BM._hideMarker();
 		}
 
 		// keep badge count current on every refresh (count can change while marker is visible)
@@ -104,10 +133,16 @@ window.FHC.GEMarker = {
 	},
 
 	_dismiss() {
-		this._dismissed   = true;
+		this._dismissed    = true;
+		this._dismissCount = GExAttempts.count;
+		this._hideMarker();
+		// full attempts can't increase, so fall back to a 1-hour timer
+		if (this._dismissCount >= this.MAX_ATTEMPTS) this._startDismissTimer();
+	},
+
+	_hideMarker() {
 		this._alertActive = false;
 		this._removeMarker();
-		if (this._mode === 'in-progress') this._startDismissTimer();
 	},
 
 	_removeMarker() {

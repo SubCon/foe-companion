@@ -20,6 +20,7 @@ window.FHC.GBCalc = {
 				white-space: nowrap;
 			}
 			.fhc-safe:hover { color: #fff; }
+			.fhc-safe.fhc-safe-done { color: #6c6; cursor: default; }
 		`;
 		document.head.appendChild(style);
 
@@ -56,9 +57,21 @@ window.FHC.GBCalc = {
 		window.FHC.GBCalc._processTable(safeMap);
 	},
 
+	// FP we already paid into the open GB (0 if none)
+	_ownContribution() {
+		const isHammer = typeof FH !== 'undefined';
+		const gb       = isHammer ? FH.Main?.CurrentGB : MainParser?.CurrentGB;
+		const myId     = isHammer ? FH.Player?.ID       : ExtPlayerID;
+		const mine     = (gb?.Rankings || []).find(r => r?.player?.player_id === myId);
+		return parseInt(mine?.forge_points, 10) || 0;
+	},
+
 	_processTable(safeMap) {
 		const table = document.getElementById('costTableFordern');
 		if (!table) return;
+
+		const fmt  = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+		const paid = this._ownContribution();
 
 		table.querySelectorAll('.fhc-safe').forEach(el => el.remove());
 
@@ -72,12 +85,21 @@ window.FHC.GBCalc = {
 			const safe   = values?.shift(); // shift preserves order for duplicate costs keys
 			if (!safe || safe <= 0) return;
 
-			const fmt  = String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+			// safe = total FP needed from us; the click fills only what's still missing
+			const toAdd = safe - paid;
 			const small = document.createElement('small');
-			small.className = 'copy-fp clickable fhc-safe';
-			small.setAttribute('data-copy', safe);
-			small.title = 'Place locked at — click to fill';
-			small.innerHTML = '🔒 ' + fmt;
+			if (toAdd > 0) {
+				small.className = 'copy-fp clickable fhc-safe';
+				small.setAttribute('data-copy', toAdd);
+				small.title = paid > 0
+					? 'Place locked at ' + fmt(safe) + ' — you paid ' + fmt(paid) + ', click to add ' + fmt(toAdd)
+					: 'Place locked at ' + fmt(safe) + ' — click to fill';
+				small.textContent = '🔒 ' + fmt(safe);
+			} else {
+				small.className = 'fhc-safe fhc-safe-done';
+				small.title = 'Place locked — you already paid ' + fmt(paid);
+				small.textContent = '🔒 ' + fmt(safe) + ' ✓';
+			}
 
 			col3.closest('td').appendChild(small);
 		});
