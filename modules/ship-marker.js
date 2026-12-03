@@ -1,4 +1,4 @@
-// Ship alert for terminals — FoE Helper only.
+// Ship alert for terminals. Works on FoE Hammer and FoE Helper.
 //
 // Marks a terminal when it needs action:
 //   ship away (ProducingState)            → no marker
@@ -44,10 +44,11 @@ window.FHC.ShipMarker = {
 		this._iconUrl = (document.documentElement.dataset.fhcExtUrl || '') + 'icons/exclamation-warning-red.svg';
 
 		const trigger = (src) => () => this._requestSync(src);
-		FoEproxy.addHandler('CityMapService',                    trigger('XHR CityMapService'));
-		FoEproxy.addHandler('CityProductionService',             trigger('XHR CityProductionService'));
-		FoEproxy.addWsHandler('CityMapService', 'updateEntity',  trigger('WS CityMapService.updateEntity'));
-		FoEproxy.addWsHandler('CityProductionService',           trigger('WS CityProductionService'));
+		const H = window.FHC.Host;
+		H.onXhr('CityMapService',                   trigger('XHR CityMapService'));
+		H.onXhr('CityProductionService',            trigger('XHR CityProductionService'));
+		H.onWs('CityMapService', 'updateEntity',    trigger('WS CityMapService.updateEntity'));
+		H.onWs('CityProductionService',             trigger('WS CityProductionService'));
 
 		this._log('patch() init');
 		this._sync('init');
@@ -60,7 +61,7 @@ window.FHC.ShipMarker = {
 	// [{ entity, def }] for every terminal found in the city
 	_findTerminals() {
 		const out = [];
-		for (const e of Object.values(MainParser.CityMapData || {})) {
+		for (const e of Object.values(window.FHC.Host.cityMap())) {
 			if (e.type !== 'hub_main') continue;
 			const cid = String(e.cityentity_id || '');
 			const def = this.TERMINALS.find(t => cid.includes(t.match));

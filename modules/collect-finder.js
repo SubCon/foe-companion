@@ -1,26 +1,33 @@
-// Collect finder — FoE Helper only.
+// Collect finder. Works on FoE Hammer and FoE Helper.
 //
 // A button on the game's top strip (left of the era plate) that shows how many
-// buildings are ready to collect. It is visible only in the own city and only
-// when 1..max buildings are ready. Click → Helper's BuildingMarker puts its
-// yellow arrows on those buildings. Click again (or Helper's own ✕) → arrows off.
-// Clicking a building on the map removes its arrow (Helper's own rule).
+// buildings are ready to collect. It is visible only while the own city is on
+// screen and only when 1..max buildings are ready.
+// Click → a gold arrow above each of them (FHC.Markers, owner 'collect').
+// Click again → all arrows off. Clicking a building removes its arrow, and an
+// arrow also goes once its building is no longer ready (collected).
 //
 // "Ready" = ProductionFinishedState, PlunderedState, or ProducingState whose
 // finish time has passed (the server sends no event when a production ends,
 // so expired timers are checked here).
 //
-// Visible only while the own city is on screen (FHC.Markers.cityVisible —
-// also hides it on the Content Map). Re-counts on city map / production
-// traffic, map switches, and every 1 s.
+// Re-counts on city map / production traffic, map switches, and every 1 s
+// (the Content Map opens with no event).
 
 window.FHC = window.FHC || {};
 window.FHC.CollectFinder = {
 
-	_max:    10,
-	_btn:    null,
-	_active: false,   // true while arrows placed by us are shown
-	_timer:  null,
+	OWNER: 'collect',
+	_max:  10,
+	_btn:  null,
+
+	ARROW: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 54">
+		<defs><linearGradient id="fhc-arrow-gold" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#ffe28a"/><stop offset="0.55" stop-color="#f5b62d"/><stop offset="1" stop-color="#d78f0f"/>
+		</linearGradient></defs>
+		<polygon points="23,52 3,26 14,26 14,2 32,2 32,26 43,26"
+			fill="url(#fhc-arrow-gold)" stroke="#6d4400" stroke-width="2.5" stroke-linejoin="round"/>
+	</svg>`,
 
 	patch(max) {
 		this._max = (typeof max === 'number' && max >= 1) ? max : 10;
@@ -61,32 +68,24 @@ window.FHC.CollectFinder = {
 		document.body.appendChild(btn);
 		this._btn = btn;
 
+		const H = window.FHC.Host;
 		const refresh = () => this._refresh();
-		FoEproxy.addHandler('CityMapService',                   refresh);
-		FoEproxy.addHandler('CityProductionService',            refresh);
-		FoEproxy.addWsHandler('CityMapService', 'updateEntity', refresh);
-		FoEproxy.addWsHandler('CityProductionService',          refresh);
-		FoEproxy.addFoeHelperHandler('CityMapUpdated',          refresh);
-		FoEproxy.addFoeHelperHandler('ActiveMapUpdated',        refresh);
+		H.onXhr('CityMapService',                refresh);
+		H.onXhr('CityProductionService',         refresh);
+		H.onWs('CityMapService', 'updateEntity', refresh);
+		H.onWs('CityProductionService',          refresh);
+		H.onEvent('CityMapUpdated',              refresh);
+		H.onEvent('ActiveMapUpdated',            refresh);
+		setInterval(refresh, 1000);
 
-		// Helper's ✕ or footprint clicks change the marker set → keep our on/off state in step
-		window.addEventListener('foe-helper#building-marker-changed', () => {
-			if (!(BuildingMarker._markers || []).length) this._active = false;
-			this._refresh();
-		});
-
-		// 1 s: the Content Map opens with no event, and timers end silently.
-		// Cheap: a few property reads + one pass over CityMapData.
-		this._timer = setInterval(refresh, 1000);
-
-		// cityVisible() needs Helper's captured engine; capture it now (one-shot, read-only)
-		BuildingMarker._ensureEngine();
+		// cityVisible() needs the captured engine (one-shot, read-only)
+		window.FHC.Engine.ensure();
 		this._refresh();
 	},
 
 	_readyIds() {
-		const now = (typeof GameTime !== 'undefined') ? GameTime.get() : Math.floor(Date.now() / 1000);
-		return Object.values(MainParser.CityMapData || {})
+		const now = window.FHC.Host.now();
+		return Object.values(window.FHC.Host.cityMap())
 			.filter(e => {
 				const s = e.state || {};
 				if (s.__class__ === 'ProductionFinishedState' || s.__class__ === 'PlunderedState') return true;
@@ -98,30 +97,44 @@ window.FHC.CollectFinder = {
 	_refresh() {
 		const btn = this._btn;
 		if (!btn) return;
+		const M = window.FHC.Markers;
 
-		const inCity = window.FHC.Markers.cityVisible();
-		const ids    = inCity ? this._readyIds() : [];
-		const show   = ids.length >= 1 && ids.length <= this._max;
+		const ready = this._readyIds();
+
+		// drop arrows of buildings that were collected meanwhile
+		for (const id of M.ids(this.OWNER)) {
+			if (!ready.includes(id)) M.remove(this.OWNER, id);
+		}
+		const on = M.ids(this.OWNER).length > 0;
+
+		const n    = M.cityVisible() ? ready.length : 0;
+		const show = n >= 1 && n <= this._max;
 
 		btn.classList.toggle('fhc-visible', show);
-		btn.classList.toggle('fhc-on', show && this._active);
-		btn.textContent = '🔍 ' + ids.length;
-		btn.title = this._active
+		btn.classList.toggle('fhc-on', show && on);
+		btn.textContent = '🔍 ' + n;
+		btn.title = on
 			? 'Hide the arrows'
-			: ids.length + ' building' + (ids.length === 1 ? '' : 's') + ' ready to collect — click to show arrows';
+			: n + ' building' + (n === 1 ? '' : 's') + ' ready to collect — click to show arrows';
 	},
 
 	_toggle() {
-		if (this._active) {
-			this._active = false;
-			BuildingMarker.hide();
+		const M = window.FHC.Markers;
+		if (M.ids(this.OWNER).length) {
+			M.removeOwner(this.OWNER);
 		} else {
-			const ids = this._readyIds();
-			if (!ids.length) return;
-			BuildingMarker.show(ids).then(ok => {
-				this._active = !!ok;
-				this._refresh();
-			});
+			for (const id of this._readyIds()) {
+				M.set(this.OWNER, id, {
+					html:            this.ARROW,
+					width:           92,
+					height:          108,
+					left:            '-46px',
+					top:             '-122px',
+					title:           'Ready to collect',
+					onIconClick:     eid => { M.remove(this.OWNER, eid); this._refresh(); },
+					onBuildingClick: eid => { M.remove(this.OWNER, eid); this._refresh(); }
+				});
+			}
 		}
 		this._refresh();
 	}

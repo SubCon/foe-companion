@@ -16,7 +16,7 @@ const FEATURES = [
     },
     {
         id:    'ge-marker',
-        label: 'GE Attempts Alert (Helper only)',
+        label: 'GE Attempts Alert',
         desc:  'Highlights the GE Results button with an amber glow when available attempts reach the threshold.'
     },
     {
@@ -41,13 +41,13 @@ const FEATURES = [
     },
     {
         id:    'ship-marker',
-        label: 'Ship Alert — Oceanic Terminal & Arctic Harbor (Helper only)',
+        label: 'Ship Alert — Oceanic Terminal & Arctic Harbor',
         desc:  'Shows an exclamation icon on the building body when the ship has arrived with cargo or is waiting to be sent. Clicking the icon or opening the terminal hides it; it comes back after 45 s if the ship still needs sending.'
     },
     {
         id:    'collect-finder',
-        label: 'Collect finder (Helper only)',
-        desc:  "In your city, a 🔍 button on the top strip shows how many buildings are ready to collect (finished or plundered). Click it to put Helper's yellow arrows on them; click again or use Helper's ✕ to remove them. Shown only when the count is at or below the limit below."
+        label: 'Collect finder',
+        desc:  "In your city, a 🔍 button on the top strip shows how many buildings are ready to collect (finished or plundered). Click it to put a gold arrow above each; click again to remove them. Collected buildings lose their arrow by themselves. Shown only when the count is at or below the limit below."
     },
     {
         id:           'collect-finder-max',

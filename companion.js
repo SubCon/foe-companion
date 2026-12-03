@@ -33,14 +33,13 @@
 			});
 		}
 
-		const _isHelper = typeof FH === 'undefined';
-		if (settings['ge-marker'] && _isHelper) {
+		if (settings['ge-marker']) {
 			window.FHC.GEMarker.patch(settings['ge-marker-threshold'] || 1, settings['ge-marker-mode'] || 'threshold', !!settings['dev-mode']);
 		}
-		if (settings['collect-finder'] && _isHelper) {
+		if (settings['collect-finder']) {
 			window.FHC.CollectFinder.patch(settings['collect-finder-max'] || 10);
 		}
-		if (settings['ship-marker'] && _isHelper) {
+		if (settings['ship-marker']) {
 			window.FHC.ShipMarker.patch(!!settings['dev-mode'] || !!settings['ship-marker-debug']);
 		}
 	}

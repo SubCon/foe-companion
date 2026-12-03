@@ -27,13 +27,13 @@ In short: one tab, everything visible, no switching around.
 
 ---
 
-### 3. Guild Expedition attempts alert *(FoE Helper only for now)*
+### 3. Guild Expedition attempts alert *(Hammer and Helper)*
 
 When you have Guild Expedition attempts available, the companion makes sure you don't miss them.
 
-**HUD button highlight** — the GE Results button in the Helper panel gets an amber glow and outline when the alert condition is met. It's visually distinct from Helper's own red "data missing" state so it doesn't cause confusion.
+**HUD button highlight** — with FoE Helper, the GE Results button in the Helper panel gets an amber glow and outline when the alert condition is met. It's visually distinct from Helper's own red "data missing" state so it doesn't cause confusion. (FoE Hammer has no such button, so there you get the map marker only.)
 
-**Map marker** — a warning icon appears above the GE ship on the city map, bobbing in the same style as Helper's own building markers. A round badge in the bottom-left corner of the icon shows your current available attempt count at a glance.
+**Map marker** — a warning icon appears above the GE ship on the city map, bobbing gently so it catches your eye. A round badge in the bottom-left corner of the icon shows your current available attempt count at a glance.
 
 Click the icon (or the GE ship) to hide it. It comes back by itself:
 - when you gain another attempt, or after one hour if your attempts are already full (8);
@@ -58,7 +58,7 @@ Small improvements to the GB Calculator when viewing someone else's Great Buildi
 
 ---
 
-### 5. Ship alert for Oceanic Terminal and Arctic Harbor *(FoE Helper only for now)*
+### 5. Ship alert for Oceanic Terminal and Arctic Harbor *(Hammer and Helper)*
 
 A warning icon appears above a terminal whenever it needs you:
 
@@ -69,7 +69,7 @@ While the ship is away, there's no icon. As soon as you send the ship, the icon 
 
 Clicking the icon or opening the terminal hides it. If the ship still hasn't been sent 45 seconds later, the icon comes back as a reminder.
 
-The companion's map icons (ship and GE) are independent of FoE Helper's own building markers. Using or closing one doesn't affect the other.
+The companion draws its map icons (ship, GE, collect arrows) itself, so they work the same with FoE Hammer and FoE Helper, and they never interfere with Helper's own building markers. They only show while your city is on screen.
 
 ---
 
@@ -93,13 +93,13 @@ If the companion can't reach the text box, the message is copied to your clipboa
 
 ---
 
-### 7. Collect finder *(FoE Helper only)*
+### 7. Collect finder *(Hammer and Helper)*
 
 In a big city, finding the last two or three buildings that are ready to collect can take minutes. The game's own collect icons are easy to miss.
 
-When only a few buildings are ready (10 or fewer by default, changeable in the options), a small 🔍 button appears on the top strip of your city, left of the era name, showing how many there are. Click it and FoE Helper's big yellow arrows point at each of them. Finished and plundered buildings both count.
+When only a few buildings are ready (10 or fewer by default, changeable in the options), a small 🔍 button appears on the top strip of your city, left of the era name, showing how many there are. Click it and a big gold arrow points at each of them. Finished and plundered buildings both count.
 
-Click a building to collect it and its arrow goes away. Click the button again, or Helper's orange ✕, to remove all arrows. The button only shows in your own city.
+Collect a building and its arrow goes away; clicking an arrow removes it too. Click the button again to remove all arrows. The button only shows in your own city.
 
 ---
 

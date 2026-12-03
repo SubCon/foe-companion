@@ -1,4 +1,4 @@
-// GE Attempts Alert — FoE Helper only.
+// GE Attempts Alert. Works on FoE Hammer and FoE Helper.
 //
 // Two modes (set in companion options):
 //   threshold   — alert when active GE has attempts >= threshold
@@ -50,15 +50,15 @@ window.FHC.GEMarker = {
 			window.FHC.GEMarker._update();
 		};
 
-		// Helper fires ActiveMapUpdated on every map switch ('gex' = GE map)
-		FoEproxy.addFoeHelperHandler('ActiveMapUpdated', () => this._onMapChange());
+		// the host fires ActiveMapUpdated on every map switch ('gex' = GE map)
+		window.FHC.Host.onEvent('ActiveMapUpdated', () => this._onMapChange());
 
 		this._update();
 		if (devMode) this._addTestButton();
 	},
 
 	_findGEEntity() {
-		return Object.values(MainParser.CityMapData || {})
+		return Object.values(window.FHC.Host.cityMap())
 			.find(e => String(e.cityentity_id || '').includes('GuildExpedition'));
 	},
 
@@ -71,7 +71,7 @@ window.FHC.GEMarker = {
 	},
 
 	_onMapChange() {
-		const inside = (typeof ActiveMap !== 'undefined' && ActiveMap === 'gex');
+		const inside = window.FHC.Host.activeMap() === 'gex';
 		if (inside === this._inside) return;
 		this._inside = inside;
 		if (inside) {
