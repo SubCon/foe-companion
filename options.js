@@ -45,6 +45,20 @@ const FEATURES = [
         desc:  'Shows an exclamation icon on the building body when the ship has arrived with cargo or is waiting to be sent. Clicking the icon or opening the terminal hides it; it comes back after 45 s if the ship still needs sending.'
     },
     {
+        id:    'collect-finder',
+        label: 'Collect finder (Helper only)',
+        desc:  "In your city, a 🔍 button on the top strip shows how many buildings are ready to collect (finished or plundered). Click it to put Helper's yellow arrows on them; click again or use Helper's ✕ to remove them. Shown only when the count is at or below the limit below."
+    },
+    {
+        id:           'collect-finder-max',
+        label:        'Collect finder: show up to (buildings)',
+        desc:         'The button is hidden when more buildings than this are ready.',
+        type:         'number',
+        min:          1,
+        max:          50,
+        defaultValue: 10
+    },
+    {
         id:    'gbg-notify',
         label: 'GBG Sector Notify (guild thread)',
         desc:  'Adds a ✉ button to each row in the GBG Next Up list. Click to post a sector alert into the focused guild message thread. Toggle Race / Important pills above the list to include those labels.'

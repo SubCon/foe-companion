@@ -37,6 +37,9 @@
 		if (settings['ge-marker'] && _isHelper) {
 			window.FHC.GEMarker.patch(settings['ge-marker-threshold'] || 1, settings['ge-marker-mode'] || 'threshold', !!settings['dev-mode']);
 		}
+		if (settings['collect-finder'] && _isHelper) {
+			window.FHC.CollectFinder.patch(settings['collect-finder-max'] || 10);
+		}
 		if (settings['ship-marker'] && _isHelper) {
 			window.FHC.ShipMarker.patch(!!settings['dev-mode'] || !!settings['ship-marker-debug']);
 		}

@@ -179,9 +179,25 @@ window.FHC.Markers = {
 	},
 
 
-	_activeScene() {
+	// True only when the own city is on screen. ActiveMap alone is not enough:
+	// opening the Content Map (CampaignMap) keeps ActiveMap 'main' and just sets
+	// the CityView invisible, with the CampaignMap view on top of it.
+	cityVisible() {
 		const map = (typeof ActiveMap !== 'undefined') ? ActiveMap : 'main';
-		return map === 'main' ? BuildingMarker._resolveScene() : null;
+		if (map !== 'main') return false;
+		const stage = BuildingMarker._app?.stage;
+		if (!stage?.__children) return true;   // engine not captured yet → trust ActiveMap
+		for (const child of stage.__children) {
+			for (const view of (child?.gameContainer?.__children || [])) {
+				if (view?._isoScene) return view.__visible !== false;
+			}
+		}
+		return true;
+	},
+
+
+	_activeScene() {
+		return this.cityVisible() ? BuildingMarker._resolveScene() : null;
 	},
 
 

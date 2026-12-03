@@ -11,6 +11,8 @@ const DEFAULTS = {
     'ge-marker-mode':      'threshold',
     'gb-calc':             true,
     'ship-marker':         true,
+    'collect-finder':      true,
+    'collect-finder-max':  10,
     'gbg-notify':           true,
     'gbg-notify-prefix':    '',
     'gbg-notify-race':      'Race',

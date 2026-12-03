@@ -93,6 +93,16 @@ If the companion can't reach the text box, the message is copied to your clipboa
 
 ---
 
+### 7. Collect finder *(FoE Helper only)*
+
+In a big city, finding the last two or three buildings that are ready to collect can take minutes. The game's own collect icons are easy to miss.
+
+When only a few buildings are ready (10 or fewer by default, changeable in the options), a small 🔍 button appears on the top strip of your city, left of the era name, showing how many there are. Click it and FoE Helper's big yellow arrows point at each of them. Finished and plundered buildings both count.
+
+Click a building to collect it and its arrow goes away. Click the button again, or Helper's orange ✕, to remove all arrows. The button only shows in your own city.
+
+---
+
 ## Installation
 
 1. Download or clone this repository.
